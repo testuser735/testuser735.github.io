@@ -20,7 +20,8 @@ section{min-width:0}
 .cb{background:#3d3b39;color:#ddd}.cw{background:#e9e9e9;color:#222}
 .on{box-shadow:0 0 0 2px var(--gold)}
 .name{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.head .rs{padding:2px 8px;font-size:12px;background:#3d3b39;border:0}
+.head .dr,.head .yes,.head .no,.head .rs{padding:2px 8px;font-size:12px;background:#3d3b39;border:0}
+.head .yes{background:#4f7a3a}
 .head .rs.arm{background:#9c3b45}
 .wrap{position:relative;container-type:inline-size}
 .board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1;user-select:none}
@@ -70,6 +71,10 @@ svg.w .line{fill:none}
 #leave{display:block;margin-left:auto;border-radius:10px;background:var(--panel)}
 #leave[hidden]{display:none}
 #leave.arm{background:#9c3b45}
+.sq.pre,.sq.pre.d{background:#b0505a}
+.sq.mark,.sq.mark.d{background:#d9694f}
+.arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.8}
+.board{touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -182,7 +187,14 @@ function act(from,m){
   if(!g||g.result)return;
   const color=from===S.simul?'w':from===m.g?'b':null;
   if(!color)return;
-  if(m.t==='resign'){settle(g);g.result=color==='w'?'White resigned':'Black resigned'}
+  // The person playing everyone can't resign or offer a draw, only answer one
+  if((m.t==='resign'||m.t==='offer')&&color!=='b')return;
+  if(m.t==='offer'&&g.asked!==g.fen){g.offer=true;g.asked=g.fen}
+  if(m.t==='answer'&&color==='w'&&g.offer){
+    g.offer=false;
+    if(m.yes){settle(g);g.result='Draw'}
+  }
+  if(m.t==='resign'){settle(g);g.result='Black resigned'}
   if(m.t==='move'&&color===g.turn){
     settle(g);
     if(!g.time[color])return flag(g),push();
@@ -215,9 +227,61 @@ function send(m){isHost?act(me,m):hostConn.send(m)}
 
 /* ---- Screens ---- */
 const nameOf=id=>(S.players.find(p=>p.id===id)||{name:'Left the game'}).name;
+/* ---- Premoves and arrows: local only, opponents never see them ---- */
+let pre={},notes={},drag=null,sent={};
+function pending(id){ // my move that the leader has not confirmed yet
+  if(sent[id]&&(!S.games[id]||sent[id].fen!==S.games[id].fen))delete sent[id];
+  return sent[id];
+}
+function play(id,m){sent[id]={fen:S.games[id].fen,m};send({t:'move',g:id,...m})}
+function preview(id){ // the board as it would look after the queued moves
+  const v=new Chess(S.games[id].fen),w=pending(id);
+  const hop=(a,b,promoteTo)=>{
+    const x=v.remove(a);if(!x)return;
+    if(x.type==='p'&&(b[1]==='8'||b[1]==='1'))x.type=promoteTo||'q';
+    v.put(x,b);
+    if(x.type==='k'&&a[0]==='e'&&(b[0]==='g'||b[0]==='c'))hop((b[0]==='g'?'h':'a')+a[1],(b[0]==='g'?'f':'d')+a[1]);
+  };
+  for(const m of [...(w?[w.m]:[]),...(pre[id]||[])])hop(m.from,m.to,m.p);
+  return v;
+}
+function runPremoves(){
+  if(!S||!S.simul)return;
+  for(const [id,m] of Object.entries(pre)){
+    const g=S.games[id],color=me===S.simul?'w':me===id?'b':null;
+    if(!g||g.result||!color){delete pre[id];continue}
+    if(g.turn!==color||pending(id))continue;
+    const next=m.shift();
+    if(!m.length)delete pre[id];
+    if(new Chess(g.fen).move({from:next.from,to:next.to,promotion:next.p}))play(id,next);
+    else{delete pre[id];render()} // one illegal premove cancels the rest
+  }
+}
+addEventListener('pointerup',e=>{
+  if(e.button!==2||!drag)return;
+  const t=e.target.closest('.sq'),{g,sq}=drag;drag=null;
+  if(!t||t.dataset.g!==g||!S||!S.simul)return;
+  const list=notes[g]||(notes[g]=[]),key=sq+t.dataset.sq;
+  const i=list.indexOf(key);
+  i<0?list.push(key):list.splice(i,1); // drawing it again removes it
+  render();
+});
+function arrows(list,flip){
+  const at=q=>{const x=q.charCodeAt(0)-97,y=8-q[1];return flip?[7.5-x,7.5-y]:[x+.5,y+.5]};
+  return list.filter(k=>k.slice(0,2)!==k.slice(2)).map(k=>{
+    const a=at(k.slice(0,2)),b=at(k.slice(2)),dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);
+    // Knight moves bend into an L, long leg first
+    const mid=dx*dy===2?(dx>dy?[b[0],a[1]]:[a[0],b[1]]):a;
+    const len=Math.hypot(b[0]-mid[0],b[1]-mid[1]),ux=(b[0]-mid[0])/len,uy=(b[1]-mid[1])/len;
+    const x=b[0]-ux*.45,y=b[1]-uy*.45;
+    return `<polyline points="${a} ${mid} ${x},${y}" fill="none" stroke="#fa0" stroke-width=".18"/>
+    <polygon fill="#fa0" points="${b} ${x-uy*.26},${y+ux*.26} ${x+uy*.26},${y-ux*.26}"/>`;
+  }).join('');
+}
+
 function render(){
   showLeave();
-  if(!S.simul)return lobby();
+  if(!S.simul){pre={};notes={};sent={};sel=null;return lobby()}
   const mine=me===S.simul;
   const ids=mine?Object.keys(S.games):S.games[me]?[me]:[];
   if(!ids.length&&!isHost){app.innerHTML='<div class="card">A match is in progress. You’ll be in the next one.</div>';return}
@@ -234,6 +298,7 @@ function render(){
   boards.style.margin='auto';
   shown.forEach(draw);
   tick();
+  setTimeout(runPremoves);
 }
 function lobby(){
   const keep=document.getElementById('who')?[who.value,sm.value,om.value]:null;
@@ -257,27 +322,48 @@ function draw(id){
   const el=document.createElement('section');
   const label=me===S.simul?nameOf(id):me===id?nameOf(S.simul):nameOf(S.simul)+' vs '+nameOf(id);
   el.innerHTML=`<div class="head"><span class="clock cb" data-g="${id}" data-c="b"></span><span class="name">${esc(label)}</span>
-    ${color&&!g.result?`<button class="rs${armed===id?' arm':''}">${armed===id?'Confirm resign':'⚑ Resign'}</button>`:''}<span class="clock cw" data-g="${id}" data-c="w"></span></div>
+    ${g.result||!color?'':color==='b'
+      ?`<button class="dr" ${g.offer||g.asked===g.fen?'disabled':''}>${g.offer?'Draw offered':'½ Draw'}</button><button class="rs${armed===id?' arm':''}">${armed===id?'Confirm resign':'⚑ Resign'}</button>`
+      :g.offer?'<button class="yes">Accept draw</button><button class="no">Decline</button>':''}
+    <span class="clock cw" data-g="${id}" data-c="w"></span></div>
     <div class="wrap${g.result?' ended':''}"><div class="board"></div>${g.result?`<div class="over">${esc(g.result.toUpperCase())}</div>`:''}</div>`;
+  const on=(cls,m)=>{const x=el.querySelector(cls);if(x)x.onclick=()=>send(m)};
+  on('.dr',{t:'offer',g:id});on('.yes',{t:'answer',g:id,yes:true});on('.no',{t:'answer',g:id,yes:false});
   const rs=el.querySelector('.rs');
   if(rs)rs.onclick=()=>{ // second click confirms
     if(armed===id){armed=null;send({t:'resign',g:id});return}
     armed=id;render();setTimeout(()=>{if(armed===id){armed=null;S&&S.simul&&render()}},4000);
   };
   const board=el.querySelector('.board'),picked=sel&&sel.g===id?sel.sq:null;
-  const targets=picked?c.moves({square:picked,verbose:true}).map(m=>m.to):[];
+  const v=preview(id),myTurn=g.turn===color&&!pending(id);
+  const targets=picked&&myTurn?c.moves({square:picked,verbose:true}).map(m=>m.to):[];
   for(let i=0;i<64;i++){
-    const n=color==='b'?63-i:i,f=n%8,r=8-Math.floor(n/8),sq='abcdefgh'[f]+r,p=c.get(sq);
+    const n=color==='b'?63-i:i,f=n%8,r=8-Math.floor(n/8),sq='abcdefgh'[f]+r,queue=pre[id]||[],mine=notes[id]||[];
+    const p=v.get(sq);
     const d=document.createElement('div');
-    d.className='sq'+((f+r)%2?' d':'')+(g.last.includes(sq)?' last':'')+(picked===sq?' sel':'')+(targets.includes(sq)?' to':'')+(p&&p.type==='k'&&p.color===g.turn&&c.in_check()?' chk':'');
+    d.className='sq'+((f+r)%2?' d':'')+(g.last.includes(sq)?' last':'')+(picked===sq?' sel':'')+(targets.includes(sq)?' to':'')+(queue.some(m=>sq===m.from||sq===m.to)?' pre':'')+(mine.includes(sq+sq)?' mark':'')+(p&&p.type==='k'&&p.color===g.turn&&c.in_check()?' chk':'');
     if(p)d.innerHTML=svg(p);
+    d.dataset.g=id;d.dataset.sq=sq;
+    d.onpointerdown=e=>{
+      if(e.button!==2)return;
+      if(pre[id]||sel){delete pre[id];sel=null;render()} // right-click cancels first
+      else drag={g:id,sq};
+    };
     d.onclick=()=>{
-      if(!color||g.result)return;
-      if(targets.includes(sq)&&g.turn===color){const from=picked;sel=null;send({t:'move',g:id,from,to:sq,p:promo});return}
-      sel=p&&p.color===color&&g.turn===color&&picked!==sq?{g:id,sq}:null;render();
+      delete notes[id]; // left-click clears this board's arrows
+      if(!color||g.result)return render();
+      if(!myTurn){
+        if(picked&&picked!==sq){(pre[id]||(pre[id]=[])).push({from:picked,to:sq,p:promo});sel=null}
+        else sel=p&&p.color===color&&picked!==sq?{g:id,sq}:null;
+        return render();
+      }
+      if(targets.includes(sq)){sel=null;play(id,{from:picked,to:sq,p:promo});return render()}
+      sel=p&&p.color===color&&picked!==sq?{g:id,sq}:null;render();
     };
     board.appendChild(d);
   }
+  board.oncontextmenu=e=>e.preventDefault();
+  board.insertAdjacentHTML('afterend',`<svg class="arrows" viewBox="0 0 8 8">${arrows(notes[id]||[],color==='b')}</svg>`);
   boards.appendChild(el);
 }
 function tick(){
