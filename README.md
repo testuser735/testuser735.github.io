@@ -1,1 +1,303 @@
-# testuser735.github.io
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One vs Everyone Chess</title>
+<style>
+:root{--bg:#1c1a19;--panel:#262422;--text:#eee;--dim:#a5a19b;--light:#728595;--dark:#455e72;--gold:#d69a12}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif;padding:8px}
+h1{font:700 2rem Georgia,serif;color:var(--gold);margin:.3em 0}
+.card{max-width:420px;margin:8vh auto;background:var(--panel);padding:20px;border-radius:6px}
+input,select,button{font:inherit;padding:8px 10px;border-radius:4px;border:1px solid #555;background:#111;color:var(--text)}
+button{cursor:pointer;background:var(--dark)}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;align-items:center}
+.player{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #444}
+#boards{display:grid;gap:8px 6px}
+section{min-width:0}
+.head{display:flex;gap:6px;align-items:center;height:30px}
+.clock{font-weight:700;padding:2px 5px;border-radius:3px;font-variant-numeric:tabular-nums}
+.cb{background:#3d3b39;color:#ddd}.cw{background:#e9e9e9;color:#222}
+.on{box-shadow:0 0 0 2px var(--gold)}
+.name{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.head .rs{padding:2px 8px;font-size:12px;background:#3d3b39;border:0}
+.head .rs.arm{background:#9c3b45}
+.wrap{position:relative;container-type:inline-size}
+.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);aspect-ratio:1;user-select:none}
+.sq{position:relative;background:#718390;min-width:0;min-height:0;cursor:pointer}
+.sq.d{background:#47606f}
+.sq.last{background:#6fa3b0}.sq.last.d{background:#3f8192}
+.sq.sel{background:#a99a55}
+.sq.chk{background:radial-gradient(circle,#c22 20%,#7a3b45 75%)}
+.sq.to::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#0006}
+.sq.to:has(svg)::after{inset:0;background:none;border:.8cqw solid #0006}
+.sq svg{display:block;width:100%;height:100%;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+svg.w{fill:#c9ced1;stroke:#4d565c}
+svg.b{fill:#262729;stroke:#0e0f10}
+svg.b .line{stroke:#6d7276;fill:none}
+svg.w .line{fill:none}
+.ended .board{filter:brightness(.6)}
+.over{position:absolute;inset:39% 0 auto;background:linear-gradient(90deg,#0009,#000 25%,#000 75%,#0009);color:var(--gold);text-align:center;font:400 9cqw Georgia,serif;padding:3cqw 0;pointer-events:none}
+.menu{min-height:calc(100vh - 60px);display:flex;flex-wrap:wrap;gap:48px;align-items:center;justify-content:center;padding:16px}
+.hero{flex:1 1 280px;max-width:420px}
+.hero h1{font:800 clamp(2.4rem,6vw,3.8rem)/1.02 system-ui,sans-serif;letter-spacing:-.03em;color:var(--text);margin:0 0 12px}
+.hero p{color:var(--dim);line-height:1.5}
+.mini{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:24px}
+.mini i{aspect-ratio:1;border-radius:4px;background:repeating-conic-gradient(#47606f 0 25%,#718390 0 50%) 0 0/50% 50%;display:grid;place-items:center}
+.mini svg{width:62%;stroke-width:1.6;stroke-linejoin:round}
+.panel{flex:1 1 280px;max-width:360px;background:var(--panel);border:1px solid #3a3734;border-radius:16px;padding:28px;box-shadow:0 20px 50px #0007;display:grid;gap:12px}
+.panel label{display:grid;gap:6px;font-weight:600}
+.panel input{width:100%;min-width:0;padding:12px 14px;border-radius:10px;background:#171615;border:1px solid #484440}
+.panel button{padding:12px 16px;border-radius:10px;border:0;font-weight:700}
+.panel .main{background:var(--gold);color:#1c1a19}
+.panel button:hover{filter:brightness(1.12)}
+.panel :focus-visible{outline:2px solid #fff;outline-offset:2px}
+.join{display:flex;gap:8px;border-top:1px solid #3a3734;padding-top:20px;margin-top:8px}
+.panel [role=alert]{margin:0;color:#ff9a9a}
+.panel [role=alert]:empty{display:none}
+.room .hero{align-self:center}
+.code{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:8px 0 24px}
+.code b{font:800 clamp(2rem,5vw,3rem) ui-monospace,monospace;letter-spacing:.12em;color:var(--gold)}
+.code button{border-radius:10px;border:0;padding:10px 14px}
+.roster{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.roster li{display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--panel);border-radius:12px}
+.roster i{width:36px;height:36px;border-radius:8px;background:#47606f;display:grid;place-items:center;font-style:normal;font-weight:800;text-transform:uppercase}
+.roster span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.roster small{color:var(--gold)}
+.panel select{width:100%;padding:12px 14px;border-radius:10px;background:#171615;border:1px solid #484440}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}
+.panel .main:disabled{filter:grayscale(.8);opacity:.5;cursor:default}
+#leave{display:block;margin-left:auto;border-radius:10px;background:var(--panel)}
+#leave[hidden]{display:none}
+#leave.arm{background:#9c3b45}
+</style>
+</head>
+<body>
+<button id="leave" hidden></button>
+<main id="app"></main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+const app=document.getElementById('app'),PREFIX='simulchess-v1-';
+const GLYPH={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
+// Original flat piece drawings on a 45x45 grid
+const base='<path d="M10 40v-4l3-3h19l3 3v4z"/>';
+const ART={
+p:'<path d="M17 21h11l-2 3c0 4 2 7 5 9H14c3-2 5-5 5-9z"/><circle cx="22.5" cy="15" r="6"/>',
+r:'<path d="M12 9h5v4h3V9h5v4h3V9h5v9l-4 3 1 12H15l1-12-4-3z"/><path class="line" d="M16 21h13"/>',
+n:'<path d="M14 33c0-7 8-9 8-14l-7 5-5-2-1-4 8-8 2-5 4 4c8 1 12 8 12 15l-2 9z"/><circle class="line" cx="18" cy="14" r="1"/>',
+b:'<path d="M22.500 9c-6 5-10 10-9 15 1 3 3 4 4 5l-2 4h15l-2-4c1-1 3-2 4-5 1-5-4-10-10-15z"/><circle cx="22.5" cy="7" r="3"/><path class="line" d="M22.500 16v9M19 20h7"/>',
+q:'<path d="M14 33L8 13l8 9 1-13 5.500 12L28 9l1 13 8-9-6 20z"/><circle cx="8" cy="12" r="2.500"/><circle cx="17" cy="8" r="2.500"/><circle cx="28" cy="8" r="2.500"/><circle cx="37" cy="12" r="2.500"/>',
+k:'<path d="M20 4h5v4h4v5h-4v5h-5v-5h-4V8h4z"/><path d="M14 33c-10-9-4-18 8.500-13C35 15 41 24 31 33z"/><path class="line" d="M16 29q6.500-3 13 0"/>'};
+const svg=p=>`<svg class="${p.color}" viewBox="0 0 45 45">${ART[p.type]}${base}</svg>`;
+let armed=null,peer,hostConn,isHost=false,me,code,S=null,got=0,sel=null,promo='q',conns={};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+const leaveBtn=document.getElementById('leave');
+let leaveTimer;
+function showLeave(){
+  leaveBtn.hidden=!S;
+  if(!leaveBtn.classList.contains('arm'))leaveBtn.textContent=isHost?'Close lobby':'Leave lobby';
+}
+function disarm(){clearTimeout(leaveTimer);leaveBtn.classList.remove('arm')}
+leaveBtn.onclick=()=>{
+  if(!leaveBtn.classList.contains('arm')){ // second click confirms
+    leaveBtn.classList.add('arm');
+    leaveBtn.textContent=isHost?'Confirm: close for everyone':'Confirm leave';
+    leaveTimer=setTimeout(()=>{disarm();showLeave()},4000);return;
+  }
+  const old=peer,others=isHost?Object.values(conns):[hostConn];
+  peer=null;S=null;conns={};sel=null;armed=null;
+  others.forEach(c=>c&&c.open&&c.send({t:isHost?'closed':'leave'}));
+  setTimeout(()=>old.destroy(),300); // let the goodbye message send first
+  history.replaceState(null,'',location.pathname+location.search);
+  menu();
+};
+function menu(msg=''){
+  disarm();leaveBtn.hidden=true;
+  const mini=[...'kqnrbp'].map((t,i)=>`<i>${svg({type:t,color:i%2?'b':'w'})}</i>`).join('');
+  app.innerHTML=`<div class="menu"><div class="hero"><h1>One vs Everyone</h1>
+  <p>Pick one player. They take on the whole lobby, every board at once.</p>
+  <div class="mini" aria-hidden="true">${mini}</div></div>
+  <div class="panel"><label>Your name<input id="nm" placeholder="Magnus" maxlength="16"></label>
+  <button id="mk" class="main">Create lobby</button>
+  <div class="join"><input id="cd" aria-label="Lobby code" placeholder="Lobby code" value="${esc(location.hash.slice(1))}"><button id="jn">Join lobby</button></div>
+  <p role="alert">${esc(msg)}</p></div></div>`;
+  mk.onclick=()=>start(true);jn.onclick=()=>start(false);
+}
+function fail(m){peer&&peer.destroy();peer=null;S=null;conns={};menu(m)}
+
+function start(host){
+  if(!window.Peer||!window.Chess)return menu('Game libraries did not load. Check your connection and reload.');
+  const name=nm.value.trim()||'Player';
+  code=host?Math.random().toString(36).slice(2,8):cd.value.trim().toLowerCase();
+  if(!code)return menu('Enter a lobby code.');
+  isHost=host;app.innerHTML='<div class="card">Connecting…</div>';
+  peer=host?new Peer(PREFIX+code):new Peer();
+  peer.on('error',e=>{if(e.type!=='peer-unavailable'&&S)return;fail(e.type==='peer-unavailable'?'No lobby with that code.':'Connection failed: '+e.type)});
+  peer.on('open',id=>{
+    me=id;
+    if(host){
+      S={players:[{id,name}],simul:null,games:{}};
+      peer.on('connection',accept);push();
+    }else{
+      hostConn=peer.connect(PREFIX+code,{reliable:true});
+      hostConn.on('open',()=>hostConn.send({t:'join',name}));
+      const own=peer;
+      hostConn.on('data',s=>{
+        if(peer!==own)return;
+        if(s.t==='closed')return fail('The party leader closed the lobby.');
+        S=s;got=Date.now();render();
+      });
+      hostConn.on('close',()=>peer===own&&fail('The party leader left, so the lobby closed.'));
+    }
+  });
+}
+
+/* ---- Party leader: the only source of truth ---- */
+function accept(c){
+  c.on('data',m=>{
+    if(m.t==='leave'){drop(c);c.close();return}
+    if(m.t==='join'&&!conns[c.peer]){
+      conns[c.peer]=c;
+      S.players.push({id:c.peer,name:String(m.name).slice(0,16)});push();
+    }else if(conns[c.peer])act(c.peer,m);
+  });
+  c.on('close',()=>drop(c));
+}
+function drop(c){
+  if(!S||conns[c.peer]!==c)return;
+    delete conns[c.peer];
+    S.players=S.players.filter(p=>p.id!==c.peer);
+    for(const [id,g] of Object.entries(S.games))
+      if(!g.result&&(id===c.peer||S.simul===c.peer)){settle(g);g.result='Opponent left'}
+    push();
+}
+function settle(g){
+  const now=Date.now();
+  g.time[g.turn]=Math.max(0,g.time[g.turn]-(now-g.since));g.since=now;
+}
+function act(from,m){
+  const g=S.games[m.g];
+  if(!g||g.result)return;
+  const color=from===S.simul?'w':from===m.g?'b':null;
+  if(!color)return;
+  if(m.t==='resign'){settle(g);g.result=color==='w'?'White resigned':'Black resigned'}
+  if(m.t==='move'&&color===g.turn){
+    settle(g);
+    if(!g.time[color])return flag(g),push();
+    const c=new Chess(g.fen),mv=c.move({from:m.from,to:m.to,promotion:m.p});
+    if(!mv)return;
+    g.fen=c.fen();g.turn=c.turn();g.last=[mv.from,mv.to];
+    // Repetition needs the full history, so count positions here
+    const key=g.fen.split(' ').slice(0,4).join(' ');
+    g.seen[key]=(g.seen[key]||0)+1;
+    if(c.in_checkmate())g.result='Checkmate';
+    else if(c.in_draw()||g.seen[key]>2)g.result='Draw';
+  }
+  push();
+}
+function flag(g){g.result=(g.turn==='w'?'White':'Black')+' out of time'}
+function begin(simul,simMin,oppMin){
+  S.simul=simul;S.games={};
+  for(const p of S.players)if(p.id!==simul)
+    S.games[p.id]={fen:new Chess().fen(),turn:'w',last:[],seen:{},since:Date.now(),
+      time:{w:simMin*60000,b:oppMin*60000},result:''};
+  push();
+}
+function push(){
+  for(const g of Object.values(S.games))if(!g.result)settle(g);
+  got=Date.now();
+  Object.values(conns).forEach(c=>c.send(S));
+  render();
+}
+function send(m){isHost?act(me,m):hostConn.send(m)}
+
+/* ---- Screens ---- */
+const nameOf=id=>(S.players.find(p=>p.id===id)||{name:'Left the game'}).name;
+function render(){
+  showLeave();
+  if(!S.simul)return lobby();
+  const mine=me===S.simul;
+  const ids=mine?Object.keys(S.games):S.games[me]?[me]:[];
+  if(!ids.length&&!isHost){app.innerHTML='<div class="card">A match is in progress. You’ll be in the next one.</div>';return}
+  const shown=ids.length?ids:Object.keys(S.games);
+  app.innerHTML=`<div class="row">${mine?'You are playing everyone. You’re white on every board.':ids.length?'You are black, playing '+esc(nameOf(S.simul))+'.':'Watching.'}
+    <label>Promote to <select id="pr">${['q','r','b','n'].map(x=>`<option value="${x}" ${x===promo?'selected':''}>${GLYPH[x]}</option>`).join('')}</select></label>
+    ${isHost?'<button id="back">Back to lobby</button>':''}</div><div id="boards"></div>`;
+  pr.onchange=()=>promo=pr.value;
+  if(isHost)back.onclick=()=>{S.simul=null;S.games={};push()};
+  const n=shown.length,cols=Math.min(n,n>9?4:3,Math.max(1,Math.floor(innerWidth/260)));
+  const rows=Math.ceil(n/cols);
+  boards.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
+  boards.style.maxWidth=Math.max(cols*260,Math.min(cols*640,(innerHeight-115)/Math.min(rows,2)*cols-60))+'px';
+  boards.style.margin='auto';
+  shown.forEach(draw);
+  tick();
+}
+function lobby(){
+  const keep=document.getElementById('who')?[who.value,sm.value,om.value]:null;
+  const count=S.players.length;
+  app.innerHTML=`<div class="menu room"><div class="hero">
+  <p>Lobby code</p><div class="code"><b>${esc(code)}</b><button id="cp">Copy code</button></div>
+  <p>${count} ${count>1?'players':'player'} in the room</p>
+  <ul class="roster">${S.players.map((p,i)=>`<li><i>${esc([...p.name][0])}</i><span>${esc(p.name)}${p.id===me?' (you)':''}</span>${i?'':'<small>Party leader</small>'}</li>`).join('')}</ul></div>
+  <div class="panel">${isHost?`<label>Who plays everyone?<select id="who">${S.players.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
+  <div class="times"><label>Their minutes<input id="sm" type="number" value="5" min="1" max="180"></label>
+  <label>Others’ minutes<input id="om" type="number" value="3" min="1" max="180"></label></div>
+  <button id="go" class="main" ${count<2?'disabled':''}>Start match</button>
+  ${count<2?'<p>Share the code. You need at least 2 players to start.</p>':''}`:'<p>Waiting for the party leader to start the match.</p>'}</div></div>`;
+  cp.onclick=()=>navigator.clipboard.writeText(code).then(()=>cp.textContent='Copied').catch(()=>cp.textContent=code);
+  if(!isHost)return;
+  if(keep){if(S.players.some(p=>p.id===keep[0]))who.value=keep[0];sm.value=keep[1];om.value=keep[2]}
+  go.onclick=()=>begin(who.value,+sm.value||5,+om.value||3);
+}
+function draw(id){
+  const g=S.games[id],c=new Chess(g.fen),color=me===S.simul?'w':me===id?'b':null;
+  const el=document.createElement('section');
+  const label=me===S.simul?nameOf(id):me===id?nameOf(S.simul):nameOf(S.simul)+' vs '+nameOf(id);
+  el.innerHTML=`<div class="head"><span class="clock cb" data-g="${id}" data-c="b"></span><span class="name">${esc(label)}</span>
+    ${color&&!g.result?`<button class="rs${armed===id?' arm':''}">${armed===id?'Confirm resign':'⚑ Resign'}</button>`:''}<span class="clock cw" data-g="${id}" data-c="w"></span></div>
+    <div class="wrap${g.result?' ended':''}"><div class="board"></div>${g.result?`<div class="over">${esc(g.result.toUpperCase())}</div>`:''}</div>`;
+  const rs=el.querySelector('.rs');
+  if(rs)rs.onclick=()=>{ // second click confirms
+    if(armed===id){armed=null;send({t:'resign',g:id});return}
+    armed=id;render();setTimeout(()=>{if(armed===id){armed=null;S&&S.simul&&render()}},4000);
+  };
+  const board=el.querySelector('.board'),picked=sel&&sel.g===id?sel.sq:null;
+  const targets=picked?c.moves({square:picked,verbose:true}).map(m=>m.to):[];
+  for(let i=0;i<64;i++){
+    const n=color==='b'?63-i:i,f=n%8,r=8-Math.floor(n/8),sq='abcdefgh'[f]+r,p=c.get(sq);
+    const d=document.createElement('div');
+    d.className='sq'+((f+r)%2?' d':'')+(g.last.includes(sq)?' last':'')+(picked===sq?' sel':'')+(targets.includes(sq)?' to':'')+(p&&p.type==='k'&&p.color===g.turn&&c.in_check()?' chk':'');
+    if(p)d.innerHTML=svg(p);
+    d.onclick=()=>{
+      if(!color||g.result)return;
+      if(targets.includes(sq)&&g.turn===color){const from=picked;sel=null;send({t:'move',g:id,from,to:sq,p:promo});return}
+      sel=p&&p.color===color&&g.turn===color&&picked!==sq?{g:id,sq}:null;render();
+    };
+    board.appendChild(d);
+  }
+  boards.appendChild(el);
+}
+function tick(){
+  if(!S||!S.simul)return;
+  let expired=false;
+  document.querySelectorAll('.clock').forEach(e=>{
+    const g=S.games[e.dataset.g],c=e.dataset.c,run=!g.result&&g.turn===c;
+    const t=Math.max(0,g.time[c]-(run?Date.now()-got:0)),s=t/1000;
+    e.textContent=Math.floor(s/60)+':'+(Math.floor(s%60*10)/10).toFixed(1).padStart(4,'0');
+    e.classList.toggle('on',run);
+  });
+  if(isHost)for(const g of Object.values(S.games))
+    if(!g.result&&Date.now()-g.since>=g.time[g.turn]){settle(g);flag(g);expired=true}
+  if(expired)push();
+}
+setInterval(tick,100);
+addEventListener('resize',()=>S&&S.simul&&render());
+addEventListener('beforeunload',e=>{if(S)e.preventDefault()});
+menu();
+</script>
+</body>
+</html>
