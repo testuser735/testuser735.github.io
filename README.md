@@ -1,7 +1,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>One vs Everyone Chess</title>
 <style>
 :root{--bg:#1c1a19;--panel:#262422;--text:#eee;--dim:#a5a19b;--light:#728595;--dark:#455e72;--gold:#d69a12}
@@ -75,6 +75,27 @@ svg.w .line{fill:none}
 .sq.mark,.sq.mark.d{background:#d9694f}
 .arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.8}
 .board{touch-action:manipulation}
+#hint{position:fixed;right:10px;bottom:10px;z-index:9;width:250px;max-height:60vh;overflow:auto;background:var(--panel);border:1px solid var(--gold);border-radius:12px;padding:10px 14px}
+#hint[hidden]{display:none}
+#hint p{margin:8px 0}
+/* ---- Phones and touch screens ---- */
+body{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+input,select{font-size:16px} /* stops iPhone zooming in on focus */
+.board{-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+@media (pointer:coarse){
+  .head{height:auto;min-height:40px;margin-bottom:4px}
+  .head .dr,.head .yes,.head .no,.head .rs{min-height:36px}
+  #leave,.row button,.row select,.code button{min-height:44px}
+}
+@media (max-width:600px){
+  .menu{min-height:0;gap:20px;padding:8px 0;flex-direction:column;align-items:stretch}
+  .hero,.panel{flex:none;width:100%;max-width:none}
+  .hero .mini{display:none}
+  .panel{padding:18px}
+  .join{flex-wrap:wrap}.join input{flex:1 1 140px;width:auto}
+  #boards{gap:18px}
+  .head{gap:4px}.head .dr,.head .yes,.head .no,.head .rs{padding:2px 6px}
+}
 </style>
 </head>
 <body>
@@ -228,7 +249,10 @@ function send(m){isHost?act(me,m):hostConn.send(m)}
 /* ---- Screens ---- */
 const nameOf=id=>(S.players.find(p=>p.id===id)||{name:'Left the game'}).name;
 /* ---- Premoves and arrows: local only, opponents never see them ---- */
-let pre={},notes={},drag=null,sent={};
+let pre={},notes={},drag=null,sent={},holdTimer,held=false;
+const endHold=()=>clearTimeout(holdTimer);
+addEventListener('pointercancel',()=>{endHold();drag=null});
+addEventListener('touchmove',e=>{if(drag&&drag.touch)e.preventDefault();else endHold()},{passive:false});
 function pending(id){ // my move that the leader has not confirmed yet
   if(sent[id]&&(!S.games[id]||sent[id].fen!==S.games[id].fen))delete sent[id];
   return sent[id];
@@ -258,15 +282,17 @@ function runPremoves(){
   }
 }
 addEventListener('pointerup',e=>{
-  if(e.button!==2||!drag)return;
-  const t=e.target.closest('.sq'),{g,sq}=drag;drag=null;
+  endHold();
+  if(!drag||(!drag.touch&&e.button!==2))return;
+  // a finger's events stay on the first square, so look up what is under it now
+  const t=document.elementFromPoint(e.clientX,e.clientY)?.closest('.sq'),{g,sq}=drag;drag=null;
   if(!t||t.dataset.g!==g||!S||!S.simul)return;
   const list=notes[g]||(notes[g]=[]),key=sq+t.dataset.sq;
   const i=list.indexOf(key);
   i<0?list.push(key):list.splice(i,1); // drawing it again removes it
   render();
 });
-function arrows(list,flip){
+function arrows(list,flip,col='#3b82f6'){
   const at=q=>{const x=q.charCodeAt(0)-97,y=8-q[1];return flip?[7.5-x,7.5-y]:[x+.5,y+.5]};
   return list.filter(k=>k.slice(0,2)!==k.slice(2)).map(k=>{
     const a=at(k.slice(0,2)),b=at(k.slice(2)),dx=Math.abs(b[0]-a[0]),dy=Math.abs(b[1]-a[1]);
@@ -274,11 +300,26 @@ function arrows(list,flip){
     const mid=dx*dy===2?(dx>dy?[b[0],a[1]]:[a[0],b[1]]):a;
     const len=Math.hypot(b[0]-mid[0],b[1]-mid[1]),ux=(b[0]-mid[0])/len,uy=(b[1]-mid[1])/len;
     const x=b[0]-ux*.45,y=b[1]-uy*.45;
-    return `<polyline points="${a} ${mid} ${x},${y}" fill="none" stroke="#fa0" stroke-width=".18"/>
-    <polygon fill="#fa0" points="${b} ${x-uy*.26},${y+ux*.26} ${x+uy*.26},${y-ux*.26}"/>`;
+    return `<polyline points="${a} ${mid} ${x},${y}" fill="none" stroke="${col}" stroke-width=".18"/>
+    <polygon fill="${col}" points="${b} ${x-uy*.26},${y+ux*.26} ${x+uy*.26},${y-ux*.26}"/>`;
   }).join('');
 }
 
+const RANK=['#22a83a','#ff9500','#e02424']; // best, second, third
+function overlay(id){ // engine arrows (only while the helper is open and it's my turn) plus my own
+  const g=S.games[id],color=me===S.simul?'w':me===id?'b':null,flip=color==='b';
+  const best=!hint.hidden&&!g.result&&g.turn===color&&!pending(id)&&found[g.fen]||[];
+  // drawn third to first, so green ends up on top
+  return best.map((m,i)=>arrows([m.from+m.to],flip,RANK[i])).reverse().join('')+arrows(notes[id]||[],flip);
+}
+function paint(){
+  if(!S||!S.simul)return;
+  document.querySelectorAll('.arrows').forEach(a=>{
+    if(!S.games[a.dataset.g])return;
+    const h=overlay(a.dataset.g);
+    if(a.dataset.h!==h)a.innerHTML=a.dataset.h=h;
+  });
+}
 function render(){
   showLeave();
   if(!S.simul){pre={};notes={};sent={};sel=null;return lobby()}
@@ -295,6 +336,7 @@ function render(){
   const rows=Math.ceil(n/cols);
   boards.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
   boards.style.maxWidth=Math.max(cols*260,Math.min(cols*640,(innerHeight-115)/Math.min(rows,2)*cols-60))+'px';
+  if(innerWidth<600)boards.style.maxWidth='100%';
   boards.style.margin='auto';
   shown.forEach(draw);
   tick();
@@ -345,11 +387,16 @@ function draw(id){
     if(p)d.innerHTML=svg(p);
     d.dataset.g=id;d.dataset.sq=sq;
     d.onpointerdown=e=>{
-      if(e.button!==2)return;
-      if(pre[id]||sel){delete pre[id];sel=null;render()} // right-click cancels first
-      else drag={g:id,sq};
+      held=false;endHold();
+      const press=touch=>{
+        if(pre[id]||sel){delete pre[id];sel=null;render()} // cancels first
+        else drag={g:id,sq,touch};
+      };
+      if(e.pointerType==='touch')holdTimer=setTimeout(()=>{held=true;navigator.vibrate?.(30);press(true)},450);
+      else if(e.button===2)press(false);
     };
     d.onclick=()=>{
+      if(held){held=false;return} // end of a long press, not a tap
       delete notes[id]; // left-click clears this board's arrows
       if(!color||g.result)return render();
       if(!myTurn){
@@ -363,7 +410,7 @@ function draw(id){
     board.appendChild(d);
   }
   board.oncontextmenu=e=>e.preventDefault();
-  board.insertAdjacentHTML('afterend',`<svg class="arrows" viewBox="0 0 8 8">${arrows(notes[id]||[],color==='b')}</svg>`);
+  board.insertAdjacentHTML('afterend',`<svg class="arrows" data-g="${id}" viewBox="0 0 8 8">${overlay(id)}</svg>`);
   boards.appendChild(el);
 }
 function tick(){
@@ -380,8 +427,59 @@ function tick(){
   if(expired)push();
 }
 setInterval(tick,100);
-addEventListener('resize',()=>S&&S.simul&&render());
+let lastW=innerWidth;
+addEventListener('resize',()=>{if(innerWidth===lastW)return;lastW=innerWidth;S&&S.simul&&render()});
 addEventListener('beforeunload',e=>{if(S)e.preventDefault()});
+/* ---- Hidden move helper: type "genedih" ---- */
+const SF='https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js';
+const hint=document.body.appendChild(document.createElement('div'));
+hint.id='hint';hint.hidden=true;
+let typed='',engine=null,busy=null,lines=[],found={},broken=false,shownHtml='';
+addEventListener('keydown',e=>{
+  if(e.key==='Escape')hint.hidden=true;
+  if(e.target.matches('input,select')||e.key.length!==1)return;
+  typed=(typed+e.key.toLowerCase()).slice(-7);
+  if(typed==='genedih'){typed='';hint.hidden=!hint.hidden;helper()}
+});
+function boot(){
+  try{
+    engine=new Worker(URL.createObjectURL(new Blob([`importScripts("${SF}")`],{type:'text/javascript'})));
+  }catch(e){broken=true;return}
+  engine.onerror=()=>broken=true;
+  engine.onmessage=e=>{
+    const m=String(e.data).match(/ multipv (\d) .* pv (\S+)/);
+    if(m)lines[m[1]-1]=m[2];
+    if(String(e.data).startsWith('bestmove')){
+      const c=new Chess(busy);
+      found[busy]=lines.map(u=>{const x=new Chess(c.fen()).move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]});return x&&{from:x.from,to:x.to,text:`${x.san} (${x.from} to ${x.to})`}}).filter(Boolean);
+      busy=null;
+    }
+  };
+  engine.postMessage('setoption name MultiPV value 3');
+}
+function helper(){
+  paint();
+  if(hint.hidden)return;
+  if(!engine&&!broken)boot();
+  let html='<b>Best moves</b>';
+  const games=S&&S.simul?Object.entries(S.games).filter(([id,g])=>!g.result&&(me===S.simul||me===id)):[];
+  for(const [id,g] of games){
+    const mine=me===S.simul?'w':'b',opp=me===S.simul?id:S.simul;
+    let text='Waiting for their move';
+    if(g.turn===mine){
+      text=found[g.fen]?found[g.fen].map((x,i)=>`<span style="color:${RANK[i]}">● ${i+1}. ${x.text}</span>`).join('<br>'):'Thinking…';
+      if(!found[g.fen]&&!busy&&!broken){
+        busy=g.fen;lines=[];
+        engine.postMessage('position fen '+g.fen);engine.postMessage('go movetime 700');
+      }
+    }
+    html+=`<p><b>vs ${esc(nameOf(opp))}</b><br>${text}</p>`;
+  }
+  if(broken)html='<b>The engine did not load.</b>';
+  else if(!games.length)html+='<p>No active games.</p>';
+  if(html!==shownHtml)hint.innerHTML=shownHtml=html;
+}
+setInterval(helper,200);
 menu();
 </script>
 </body>
